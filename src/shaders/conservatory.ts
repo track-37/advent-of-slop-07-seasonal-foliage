@@ -1,12 +1,17 @@
-// The conservatory: one fullscreen triangle, one raymarched scene.
+// The conservatory: one fullscreen triangle, one raymarched scene of five pots.
 //
-// Everything is a signed distance field: the lab bench is a half-space, the pots are
-// capped cones, the plants are distance-estimated fractals (a kaleidoscopic IFS or a
-// Mandelbulb) evaluated inside a bounding sphere around each pot's crown.
+// Everything is a signed distance field: the lab bench is a half-space, each pot is a
+// cone shell with a torus rim, and each specimen is a distance-estimated fractal or a
+// segment-capsule plant:
+//   0 Mandelbulb      -- z -> z^n + c in triplex form (White / Nylander, 2009)
+//   1 Mandelbox       -- box fold + sphere fold (Lowe, 2010)
+//   2 Menger sponge   -- 20 copies at 1/3 scale (Menger, 1926)
+//   3 L-system tree   -- branching capsules, tips grow in with the season (Lindenmayer, 1968)
+//   4 fern            -- rachis chain with pinnae, unfurling with the season
 //
 // Rules taken from the research (see README):
 // - hit tolerance scales with distance (EPS * t) so far pixels do not shimmer;
-// - the fractal DE is only evaluated near its bounding sphere;
+// - each plant's DE only runs inside its bounding sphere;
 // - normals use the four-tap tetrahedron trick;
 // - highp everywhere (fractal detail dies at medium precision).
 
@@ -23,22 +28,31 @@ precision highp float;
 
 uniform vec2 u_resolution;
 uniform float u_time;
-uniform float u_season;   // 0..1, scrubbed by hand: bud -> leaf-out -> full -> senescence -> dormant
-uniform float u_power;    // Mandelbulb exponent (the slider that reshapes the specimen)
-uniform vec3 u_palA;      // plant palette: base, tip, glow
-uniform vec3 u_palB;
-uniform vec3 u_palC;
+uniform float u_season;      // 0..1, scrubbed by hand: bud -> leaf-out -> full -> senescence -> dormant
+uniform int u_steps;         // march budget; the quality tier drops it when frames run long
+uniform float u_potX[5];     // bench position of each pot
+uniform int u_kind[5];       // specimen family per pot
+uniform vec4 u_par[5];       // x: shape parameter (power / fold scale / twist / branch angle)
+uniform vec4 u_par2[5];      // x: growth 0..1.2
+uniform vec3 u_palA[5];      // plant palette per pot: base, tip, glow
+uniform vec3 u_palB[5];
+uniform vec3 u_palC[5];
 
 out vec4 outColor;
 
 #define MAX_STEPS 110
-#define MAX_DIST 24.0
-#define MB_ITERS 8
+#define MAX_DIST 30.0
+#define MB_ITERS 7
+#define QJ_ITERS 9
+#define MEN_ITERS 4
+#define TREECAP 16
+#define FERNCAP 16
 
 const float POT_H = 0.78;
 const float POT_RT = 0.52;
 const float POT_RB = 0.40;
 const float SOIL_Y = POT_H - 0.14;
+const float PLANT_S = 0.46;   // world units per local unit
 
 mat2 rot(float a) {
   float c = cos(a), s = sin(a);
@@ -68,17 +82,27 @@ float sdTorus(vec3 p, vec2 t) {
   return length(q) - t.y;
 }
 
+float sdBox(vec3 p, vec3 b) {
+  vec3 q = abs(p) - b;
+  return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
+}
+
+float sdSeg(vec3 p, vec3 a, vec3 b, float r) {
+  vec3 pa = p - a;
+  vec3 ba = b - a;
+  float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+  return length(pa - ba * h) - r;
+}
+
 float hash13(vec3 p) {
   return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
 }
 
-// Mandelbulb, scalar running derivative (White / Nylander, 2009). The power is a
-// uniform: one slider moves the whole specimen between bulb, flower and star.
-float mapMB(vec3 p) {
+// Mandelbulb, scalar running derivative (White / Nylander, 2009).
+float mapMB(vec3 p, float power) {
   vec3 z = p;
   float dr = 1.0;
   float r = 0.0;
-  float power = u_power;
   for (int i = 0; i < MB_ITERS; i++) {
     r = length(z);
     if (r > 2.0) break;
@@ -93,32 +117,192 @@ float mapMB(vec3 p) {
   return 0.5 * log(max(r, 1.0001)) * r / dr;
 }
 
-// The whole scene as (distance, materialId): 0 bench, 1 pot, 2 soil, 3 plant.
+// Julia bulb: the Mandelbulb iteration with the constant kept constant (z -> z^n + c
+// instead of z -> z^n + p), so the specimen is a slice of the Julia family rather than
+// the Mandelbrot family. Same distance estimate as the Mandelbulb (DEM/J:
+// delta = 1/2 log r * r / |z'|), which is the robust half of the family; the slider
+// walks c around a circle of radius 0.55.
+float mapMBJ(vec3 p, vec3 c, float power) {
+  vec3 z = p;
+  float dr = 1.0;
+  float r = 0.0;
+  for (int i = 0; i < QJ_ITERS; i++) {
+    r = length(z);
+    if (r > 2.0) break;
+    float theta = acos(clamp(z.z / r, -1.0, 1.0));
+    float phi = atan(z.y, z.x);
+    dr = pow(r, power - 1.0) * power * dr + 1.0;
+    float zr = pow(r, power);
+    theta *= power;
+    phi *= power;
+    z = zr * vec3(sin(theta) * cos(phi), sin(phi) * sin(theta), cos(theta)) + c;
+  }
+  return 0.5 * log(max(r, 1.0001)) * r / dr;
+}
+
+// Menger sponge: the classic mod-fold distance estimate (Menger, 1926).
+float mapMEN(vec3 p, float rotY) {
+  p.xz = rot(rotY) * p.xz;
+  float s = 1.0;
+  float d = sdBox(p, vec3(1.0));
+  for (int i = 0; i < MEN_ITERS; i++) {
+    vec3 a = mod(p * s, 2.0) - 1.0;
+    s *= 3.0;
+    vec3 r = abs(1.0 - 3.0 * abs(a));
+    float da = max(r.x, r.y);
+    float db = max(r.y, r.z);
+    float dc = max(r.z, r.x);
+    d = max(d, (min(da, min(db, dc)) - 1.0) / s);
+  }
+  return d;
+}
+
+// L-system tree as a breadth-first capsule queue: a trunk, then three children per tip,
+// three generations deep. A tip only forks once its own growth has passed 0.55, so
+// scrubbing the season walks the growth front up the branches.
+float mapTree(vec3 p, float ang, float growth) {
+  vec3 A[TREECAP];
+  vec3 D[TREECAP];
+  float L[TREECAP];
+  float G[TREECAP];
+  float GEN[TREECAP];
+  int cnt = 0;
+  float g0 = smoothstep(0.0, 0.45, growth);
+  A[0] = vec3(0.0);
+  D[0] = vec3(0.0, 1.0, 0.0);
+  L[0] = 0.85 * g0;
+  G[0] = g0;
+  GEN[0] = 0.0;
+  cnt = 1;
+  float best = 1e9;
+  for (int i = 0; i < TREECAP; i++) {
+    if (i >= cnt) break;
+    float g = G[i];
+    if (g < 0.02) continue;
+    float gen = GEN[i];
+    vec3 b = A[i] + D[i] * L[i];
+    float r = 0.10 * pow(0.68, gen);
+    best = min(best, sdSeg(p, A[i], b, r));
+    if (g > 0.55 && gen < 3.0 && cnt < TREECAP - 2) {
+      float gc = smoothstep((gen + 1.0) * 0.22, (gen + 1.0) * 0.22 + 0.45, growth);
+      vec3 ref = abs(D[i].x) < 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0);
+      vec3 t = normalize(cross(D[i], ref));
+      for (int j = 0; j < 2; j++) {
+        float ph = float(j) * 3.1416 + gen * 0.7;
+        vec3 ax = t * cos(ph) + cross(D[i], t) * sin(ph);
+        vec3 cd = normalize(D[i] * cos(ang) + ax * sin(ang));
+        A[cnt] = b;
+        D[cnt] = cd;
+        L[cnt] = 0.85 * pow(0.72, gen + 1.0) * gc;
+        G[cnt] = gc;
+        GEN[cnt] = gen + 1.0;
+        cnt++;
+      }
+    }
+  }
+  return best;
+}
+
+// Fern: a curving rachis chain with a pair of pinnae at each middle node. Pinnae
+// lengthen and swing open with growth (circinate vernation, roughly).
+float mapFern(vec3 p, float ang, float growth) {
+  vec3 A[FERNCAP];
+  vec3 D[FERNCAP];
+  float L[FERNCAP];
+  float G[FERNCAP];
+  float GEN[FERNCAP];
+  int cnt = 0;
+  vec3 d = vec3(0.0, 1.0, 0.0);
+  vec3 pos = vec3(0.0);
+  const float curve = 0.14;
+  for (int n = 0; n < 6; n++) {
+    float gn = smoothstep(float(n) * 0.12, float(n) * 0.12 + 0.5, growth);
+    float len = 0.34 * gn;
+    A[cnt] = pos;
+    D[cnt] = d;
+    L[cnt] = len;
+    G[cnt] = gn;
+    GEN[cnt] = 0.0;
+    cnt++;
+    pos = pos + d * len;
+    if (n >= 1 && n <= 4 && cnt < FERNCAP - 2) {
+      float gp = smoothstep(float(n) * 0.12 + 0.2, float(n) * 0.12 + 0.7, growth);
+      float plen = (0.30 - float(n) * 0.05) * gp;
+      float pang = ang * (0.35 + 0.65 * gp);
+      for (int s = 0; s < 2; s++) {
+        float side = s == 0 ? 1.0 : -1.0;
+        vec3 ax = normalize(cross(d, vec3(side, 0.0, 0.0)));
+        vec3 cd = normalize(d * cos(pang) + ax * sin(pang));
+        A[cnt] = pos;
+        D[cnt] = cd;
+        L[cnt] = plen;
+        G[cnt] = gp;
+        GEN[cnt] = 1.0;
+        cnt++;
+      }
+    }
+    d = normalize(vec3(d.x, d.y * cos(curve) - d.z * sin(curve), d.y * sin(curve) + d.z * cos(curve)));
+  }
+  float best = 1e9;
+  for (int i = 0; i < FERNCAP; i++) {
+    if (i >= cnt) break;
+    if (G[i] < 0.02) continue;
+    float r = GEN[i] < 0.5 ? 0.05 : 0.030;
+    best = min(best, sdSeg(p, A[i], A[i] + D[i] * L[i], r));
+  }
+  return best;
+}
+
+// The whole scene as (distance, materialId): 0 bench, 1 pot, 2 soil, 3+i plant i.
 vec2 map(vec3 p) {
   vec2 res = vec2(p.y, 0.0);
+  for (int i = 0; i < 5; i++) {
+    vec3 q = p - vec3(u_potX[i], 0.0, 0.0);
 
-  // Stainless pot: a shell (outer cone minus inner cavity), rolled rim, soil in the cavity.
-  float outer = sdCappedCone(p - vec3(0.0, POT_H * 0.5, 0.0), POT_H * 0.5, POT_RB, POT_RT);
-  float inner = sdCappedCone(p - vec3(0.0, 0.55, 0.0), 0.55, 0.30, 0.56);
-  float dPot = max(outer, -inner);
-  float dRim = sdTorus(p - vec3(0.0, POT_H - 0.02, 0.0), vec2(POT_RT + 0.005, 0.04));
-  float d = min(dPot, dRim);
-  if (d < res.x) res = vec2(d, 1.0);
+    // Stainless pot: a shell (outer cone minus inner cavity), rolled rim.
+    float outer = sdCappedCone(q - vec3(0.0, POT_H * 0.5, 0.0), POT_H * 0.5, POT_RB, POT_RT);
+    float inner = sdCappedCone(q - vec3(0.0, 0.55, 0.0), 0.55, 0.30, 0.56);
+    float dPot = max(outer, -inner);
+    float dRim = sdTorus(q - vec3(0.0, POT_H - 0.02, 0.0), vec2(POT_RT + 0.005, 0.04));
+    float d = min(dPot, dRim);
+    if (d < res.x) res = vec2(d, 1.0);
 
-  // Soil fills the cavity up to just below the rim.
-  float dSoil = sdCappedCylinder(p - vec3(0.0, POT_H - 0.16, 0.0), 0.10, POT_RT - 0.04);
-  if (dSoil < res.x) res = vec2(dSoil, 2.0);
+    // Soil fills the cavity up to just below the rim.
+    float dSoil = sdCappedCylinder(q - vec3(0.0, POT_H - 0.16, 0.0), 0.10, POT_RT - 0.04);
+    if (dSoil < res.x) res = vec2(dSoil, 2.0);
 
-  // Plant: bounding sphere first; the DE only runs when a ray is close enough to matter.
-  vec3 fc = vec3(0.0, SOIL_Y + 0.50, 0.0);
-  float bound = length(p - fc) - 0.95;
-  if (bound < 0.35) {
-    vec3 lp = p - fc;
-    lp.xz = rot(sin(u_time * 0.6) * 0.03) * lp.xz;   // gentle breath of air
-    lp /= 0.42;
-    float df = mapMB(lp);
-    df *= 0.42;
-    if (df < res.x) res = vec2(df, 3.0);
+    // Plant: the DE usually only runs inside a bounding sphere.
+    int k = u_kind[i];
+    float g = clamp(u_par2[i].x, 0.0, 1.2);
+    float baseY = SOIL_Y - 0.05 + (k < 3 ? 0.45 : 0.0);
+    vec3 bc = vec3(u_potX[i], SOIL_Y + 0.45, 0.0);
+    float bound = length(p - bc) - 0.78;
+    if (bound < 0.4) {
+      vec3 lp = p - vec3(u_potX[i], baseY, 0.0);
+      float sz;
+      float df;
+      if (k == 0) {
+        sz = PLANT_S * (0.55 + 0.45 * g);
+        df = mapMB(lp / sz, u_par[i].x) * sz;
+      } else if (k == 1) {
+        sz = PLANT_S * 0.6;
+        float a = u_par[i].x;
+        vec3 c = 0.55 * vec3(sin(a), cos(a), 0.4 * sin(2.0 * a));
+        df = mapMBJ(lp / sz, c, 8.0) * sz;
+      } else if (k == 2) {
+        sz = PLANT_S * 0.62 * (0.5 + 0.5 * g);
+        df = mapMEN(lp / sz, u_par[i].x) * sz;
+      } else if (k == 3) {
+        sz = PLANT_S;
+        lp.xz = rot(sin(u_time * 0.6) * 0.03) * lp.xz;   // gentle breath of air
+        df = mapTree(lp / sz, u_par[i].x, g) * sz;
+      } else {
+        sz = PLANT_S;
+        lp.xz = rot(sin(u_time * 0.6 + 1.7) * 0.04) * lp.xz;
+        df = mapFern(lp / sz, u_par[i].x, g) * sz;
+      }
+      if (df < res.x) res = vec2(df, 3.0 + float(i));
+    }
   }
   return res;
 }
@@ -186,10 +370,11 @@ vec3 shade(vec3 p, vec3 rd, float mat, float t) {
     rough = 0.95;
     metal = 0.0;
   } else {
-    // Plant: height gradient through the palette, glowing tips.
-    float h = clamp((p.y - SOIL_Y) / 1.05, 0.0, 1.0);
-    albedo = mix(u_palA, u_palB, smoothstep(0.05, 0.95, h));
-    albedo += u_palC * pow(h, 3.0) * 0.6;
+    // Plant: height gradient through this pot's palette, glowing tips.
+    int pot = int(mat - 3.0);
+    float h = clamp((p.y - SOIL_Y) / 0.9, 0.0, 1.0);
+    albedo = mix(u_palA[pot], u_palB[pot], smoothstep(0.05, 0.95, h));
+    albedo += u_palC[pot] * pow(h, 3.0) * 0.6;
     rough = 0.55;
     metal = 0.0;
   }
@@ -227,9 +412,11 @@ vec3 shade(vec3 p, vec3 rd, float mat, float t) {
 void main() {
   vec2 uv = (2.0 * gl_FragCoord.xy - u_resolution) / u_resolution.y;
 
-  // Camera: a visitor leaning over the bench.
-  vec3 ro = vec3(0.0, 1.20, 2.55);
-  vec3 ta = vec3(0.0, 0.80, 0.0);
+  // Camera: a visitor leaning over the bench, pulled back far enough for the whole shelf.
+  float aspect = u_resolution.x / u_resolution.y;
+  float dist = clamp(5.9 / max(aspect, 0.001), 3.4, 10.0);
+  vec3 ro = vec3(0.0, 1.15 + (dist - 3.4) * 0.18, dist);
+  vec3 ta = vec3(0.0, 0.75, 0.0);
   vec3 fw = normalize(ta - ro);
   vec3 rt = normalize(cross(fw, vec3(0.0, 1.0, 0.0)));
   vec3 up = cross(rt, fw);
@@ -238,13 +425,14 @@ void main() {
   float t = 0.0;
   float mat = -1.0;
   for (int i = 0; i < MAX_STEPS; i++) {
+    if (i >= u_steps) break;
     vec3 p = ro + rd * t;
     vec2 h = map(p);
     if (h.x < 0.0006 * t + 0.0004) {
       mat = h.y;
       break;
     }
-    t += h.x;
+    t += h.x * 0.95;
     if (t > MAX_DIST) break;
   }
 

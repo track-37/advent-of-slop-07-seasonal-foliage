@@ -1,32 +1,52 @@
-# My Advent of AI Slop entry
+# Seasonal Foliage — a fractal conservatory
 
-A template for [Advent of AI Slop](https://advent-of-slop.quesma.com): one small web page a day, 1 to 24 December
-2026, built with any AI tool and published on your own GitHub Pages. One copy of this template per day.
+Day 7 of [Advent of AI Slop](https://advent-of-slop.quesma.com): *"Make a zenlike
+simulation of lifeforms growing."* The answer here is a lab bench with five stainless-steel
+pots, each holding a living mathematical specimen, raymarched in one fragment shader.
 
-1. **Use this template** (the green button above) to make your own copy. Owner: you. Visibility: public. Name: the
-   one shown behind the day's door, such as `advent-of-slop-01-living-fishtank`.
-2. Switch on publishing, as below.
-3. Tell your coding agent what you want to build, and give it the instructions shown next to the day's idea.
+- **Mandelbulb** — `z → z⁸ + c` in triplex coordinates; the power is a slider.
+- **Julia bulb** — `z → z⁸ + c` over triples with c held constant: a 3D slice of the
+  Julia family; the slider walks c around a circle.
+- **Menger sponge** — 20 of 27 sub-cubes at ⅓ scale; a twist slider.
+- **L-system tree** — bracketed rewriting drawn as capsules; tips fork only when the
+  season's growth front passes them, so scrubbing the season walks growth up the branches.
+- **Fern, in crozier** — a curving rachis with pinnae that lengthen and swing open as
+  their growth rises: circinate vernation, the fiddlehead's unfurling.
 
-## Publishing
+Brass nameplates sit on the bench in front of each pot; clicking one (or the pot) opens a
+specimen card with the algorithm as math, who found it and when, a link to its Wikipedia
+article, and the pot's own sliders: shape parameter, growth, and a colour scheme. The dial
+at the bottom scrubs the season by hand — bud, leaf-out, full, senescence, dormant — and
+every plant's growth, leaf colour and the room's pad follow it. Nothing scores, nothing
+fails; it is a terrarium you can turn the year on.
 
-Every push to `main` publishes the page at `https://<you>.github.io/<repository>/`. GitHub needs it switched on
-once per repository:
+Everything runs in the browser from a single WebGL2 canvas and one fullscreen triangle:
+the bench, pots, soil and plants are signed distance fields, sphere-traced with
+distance-scaled hit tolerances, tetrahedron normals, 5-tap ambient occlusion and a banded
+environment reflection for the steel. No meshes, no textures, no runtime dependencies.
+An adaptive quality tier drops resolution and the march budget when frames run long.
 
-- **Settings > Pages > Source: GitHub Actions**
-- or, with the GitHub CLI: `gh api -X POST "repos/{owner}/{repo}/pages" -f build_type=workflow`
+## Sources
 
-If a "Publish" run failed before that, open it in the **Actions** tab and press **Re-run all jobs**.
+- Mandelbulb — https://en.wikipedia.org/wiki/Mandelbulb (Daniel White & Paul Nylander, 2009)
+- Julia set, incl. the quaternion slice and the DEM/J distance estimate —
+  https://en.wikipedia.org/wiki/Julia_set (Gaston Julia, 1918)
+- Menger sponge — https://en.wikipedia.org/wiki/Menger_sponge (Karl Menger, 1926)
+- L-system — https://en.wikipedia.org/wiki/L-system (Aristid Lindenmayer, 1968)
+- Fern / circinate vernation — https://en.wikipedia.org/wiki/Fern
+- Sphere tracing: Hart, Sandin & Kauffman, *Ray Tracing Deterministic 3-D Fractals* (1989);
+  Inigo Quilez's SDF and distance-estimator write-ups, https://www.iquilezles.org/
+- Raymarching performance playbook (bounding spheres, reduced-resolution layers, step caps):
+  https://www.quaternionstudios.com/blog/raymarching-signed-distance-fields-on-the-web and
+  https://synapticspiral.nz/3d-fractal-techniques.html
+- Kaleidoscopic IFS discussion (probed and rejected here: its attractor collapses to a line
+  under the parameterisation we tried — see the README history of round 1):
+  http://www.fractalforums.com/ifs-iterated-function-systems/kaleidoscopic-%28escape-time-ifs%29/
 
-## More
+## How it was made
 
-Step by step, from no GitHub account at all: [how to start](https://advent-of-slop.quesma.com/start/).
-
-It is Vite and TypeScript with pnpm, and a workflow that publishes every push to `main`. What you build is yours
-to choose. Details for you and your agent: [AGENTS.md](AGENTS.md).
-
-```sh
-pnpm install
-pnpm dev      # http://localhost:5173/
-pnpm build
-```
+- Model: Claude (Qwen 4 class) via the OpenCode agent, in the `track-37` account's workspace.
+- Tokens: see the commit history note; queried from the session database at ship time.
+- Built round by round: raymarch core → five-specimen shelf → nameplates and cards →
+  season morphing and audio → mobile, quality tiers, this README.
+- Commands: `pnpm install`, `pnpm dev`, `pnpm build` (typecheck + bundle to `dist/`).

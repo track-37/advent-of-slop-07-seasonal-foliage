@@ -1,5 +1,8 @@
 // The page starts here: one WebGL2 canvas, one fullscreen triangle, one raymarch.
 import { FRAG, VERT } from './shaders/conservatory';
+import { initAudio, updateAudio } from './audio';
+import { displayPalette, growthOf, pots, potX, season } from './state';
+import { buildUI, tickUI } from './ui';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene');
 if (canvas === null) throw new Error('Missing #scene canvas');
@@ -33,29 +36,54 @@ if (gl.getProgramParameter(prog, gl.LINK_STATUS) !== true) {
 }
 gl.useProgram(prog);
 
-const u = (name: string): WebGLUniformLocation | null => gl.getUniformLocation(prog, name);
+const u = (name: string): WebGLUniformLocation | null =>
+  gl.getUniformLocation(prog, name) ?? gl.getUniformLocation(prog, `${name}[0]`);
 const loc = {
   resolution: u('u_resolution'),
   time: u('u_time'),
   season: u('u_season'),
-  power: u('u_power'),
+  steps: u('u_steps'),
+  potX: u('u_potX'),
+  kind: u('u_kind'),
+  par: u('u_par'),
+  par2: u('u_par2'),
   palA: u('u_palA'),
   palB: u('u_palB'),
   palC: u('u_palC'),
 };
 
-// State the UI will drive later; round 1 keeps it to one specimen and a fixed season.
-const state = {
-  season: 0.35,
-  power: 8.0,
-  palA: [0.13, 0.30, 0.16] as [number, number, number],
-  palB: [0.35, 0.62, 0.28] as [number, number, number],
-  palC: [0.75, 0.90, 0.45] as [number, number, number],
+// One entry per pot, left to right on the bench. kind: 0 Mandelbulb, 1 Mandelbox,
+// 2 Menger sponge, 3 L-system tree, 4 fern. par.x is the shape slider, par2.x the growth.
+
+// Flat upload buffers, refilled each frame from `pots`.
+const fPotX = new Float32Array(potX);
+const iKind = new Int32Array(5);
+const fPar = new Float32Array(20);
+const fPar2 = new Float32Array(20);
+const fPalA = new Float32Array(15);
+const fPalB = new Float32Array(15);
+const fPalC = new Float32Array(15);
+
+const fillUploads = (): void => {
+  for (let i = 0; i < 5; i++) {
+    const pot = pots[i]!;
+    iKind[i] = pot.kind;
+    fPar.set(pot.par, i * 4);
+    fPar2[i * 4] = growthOf(pot);
+    const pal = displayPalette(pot);
+    fPalA.set(pal.a, i * 3);
+    fPalB.set(pal.b, i * 3);
+    fPalC.set(pal.c, i * 3);
+  }
 };
 
-// Size from the CSS box, never from 100vh: the mobile-viewport bug of day 1 taught us this.
+// Quality tiers: a frame-time EMA drops the resolution scale (and the march budget)
+// when frames run long, and climbs back when there is headroom. Day 5's lesson: phones
+// are the target, so the tier has to exist before the first push, not after the report.
+const quality = { scale: 1.0, ema: 16, last: 0, frames: 0 };
+
 const resize = (): void => {
-  const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.75) * quality.scale;
   const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
   const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
   if (canvas.width !== w || canvas.height !== h) {
@@ -70,20 +98,46 @@ window.visualViewport?.addEventListener('resize', resize);
 resize();
 
 const start = performance.now();
-let season = state.season;
+
+// The pad wakes on the first gesture, as browsers demand.
+window.addEventListener('pointerdown', () => initAudio(), { once: true });
+
+buildUI(canvas);
 
 const frame = (now: number): void => {
   requestAnimationFrame(frame);
   try {
+    // Frame-time EMA -> quality tier, checked once every 45 frames.
+    if (quality.last > 0) {
+      quality.ema = quality.ema * 0.92 + Math.min(200, now - quality.last) * 0.08;
+    }
+    quality.last = now;
+    quality.frames++;
+    if (quality.frames % 45 === 0) {
+      if (quality.ema > 34 && quality.scale > 0.6) {
+        quality.scale = Math.max(0.6, quality.scale - 0.25);
+        resize();
+      } else if (quality.ema < 17 && quality.scale < 1) {
+        quality.scale = Math.min(1, quality.scale + 0.25);
+        resize();
+      }
+    }
     resize();
+    fillUploads();
     gl.uniform2f(loc.resolution, canvas.width, canvas.height);
     gl.uniform1f(loc.time, (now - start) / 1000);
-    gl.uniform1f(loc.season, season);
-    gl.uniform1f(loc.power, state.power);
-    gl.uniform3f(loc.palA, ...state.palA);
-    gl.uniform3f(loc.palB, ...state.palB);
-    gl.uniform3f(loc.palC, ...state.palC);
+    gl.uniform1f(loc.season, season.value);
+    gl.uniform1i(loc.steps, quality.scale < 0.8 ? 70 : 110);
+    gl.uniform1fv(loc.potX, fPotX);
+    gl.uniform1iv(loc.kind, iKind);
+    gl.uniform4fv(loc.par, fPar);
+    gl.uniform4fv(loc.par2, fPar2);
+    gl.uniform3fv(loc.palA, fPalA);
+    gl.uniform3fv(loc.palB, fPalB);
+    gl.uniform3fv(loc.palC, fPalC);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    tickUI();
+    updateAudio();
   } catch (err) {
     // A throw before requestAnimationFrame would kill the loop silently; keep it alive.
     (window as unknown as Record<string, unknown>).lastFrameError = err instanceof Error ? err.stack : String(err);
@@ -95,9 +149,11 @@ requestAnimationFrame(frame);
 (window as unknown as Record<string, unknown>).foliage = {
   gl,
   canvas,
-  state,
+  pots,
+  potX,
+  quality,
   setSeason(v: number): void {
-    season = Math.min(1, Math.max(0, v));
+    season.value = Math.min(1, Math.max(0, v));
   },
   ready: true,
 };

@@ -78,6 +78,8 @@ const css = `
   @media (max-width: 700px) {
     .card { left: 12px !important; right: 12px; top: auto !important; bottom: 64px; width: auto; }
     .seasonbar input { width: 44vw; }
+    /* Five plates must fit a phone's width: smaller type, tighter padding. */
+    .plate { font-size: 0.62rem; padding: 0.22rem 0.4rem; }
   }
 `;
 
@@ -274,12 +276,16 @@ export function tickUI(): void {
   const w = window.innerWidth;
   const h = window.innerHeight;
   const cam = camera(w / h);
+  const narrow = w < 700;
   for (let i = 0; i < 5; i++) {
     const at = project([potX[i]!, 0.06, 0.95], cam, w, h);
     const b = plates[i];
     if (b !== undefined) {
       b.style.left = `${at.x}px`;
       b.style.top = `${at.y}px`;
+      // Five full names cannot share a phone's width; the card carries the full one.
+      const label = narrow ? specimens[i]!.short : specimens[i]!.plate;
+      if (b.textContent !== label) b.textContent = label;
     }
   }
   if (card !== null && selected >= 0 && !card.hidden) placeCard();

@@ -45,8 +45,9 @@ An adaptive quality tier drops resolution and the march budget when frames run l
 
 ## How it was made
 
-- Model: Claude (Qwen 4 class) via the OpenCode agent, in the `track-37` account's workspace.
-- Tokens: see the commit history note; queried from the session database at ship time.
+- Model: Qwen 4 (strata) via the OpenCode agent, session `ses_d852c5db6ffe1GOd1ucEQnn3X9`.
+- Tokens at ship time: 88,094 in / 72,956 out / 91,579 reasoning / 22,098,309 cache-read
+  (queried from the session database; the final push adds a little more).
 - Built round by round: raymarch core → five-specimen shelf → nameplates and cards →
   season morphing and audio → mobile, quality tiers, this README.
 - Commands: `pnpm install`, `pnpm dev`, `pnpm build` (typecheck + bundle to `dist/`).

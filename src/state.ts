@@ -94,10 +94,13 @@ export function displayPalette(pot: Pot): { a: Vec3; b: Vec3; c: Vec3 } {
 
 export type Camera = { ro: Vec3; ta: Vec3; fw: Vec3; rt: Vec3; up: Vec3 };
 
+// Portrait aspects get a closer camera, a wider lens and a lower aim: the shelf is a
+// wide subject in a tall frame, and the old pull-back made the pots postage stamps.
 export function camera(aspect: number): Camera {
-  const dist = Math.min(10, Math.max(3.4, 5.9 / Math.max(aspect, 0.001)));
+  const portrait = aspect < 1.2;
+  const dist = Math.min(portrait ? 7.0 : 10.0, Math.max(3.4, (portrait ? 4.9 : 5.9) / Math.max(aspect, 0.001)));
   const ro: Vec3 = [0, 1.15 + (dist - 3.4) * 0.18, dist];
-  const ta: Vec3 = [0, 0.75, 0];
+  const ta: Vec3 = [0, portrait ? 0.55 : 0.75, 0];
   const fw = norm(sub(ta, ro));
   const rt = norm(cross(fw, [0, 1, 0]));
   const up = cross(rt, fw);
@@ -116,13 +119,20 @@ const norm = (a: Vec3): Vec3 => {
   return [a[0] / l, a[1] / l, a[2] / l];
 };
 
-// World point -> CSS pixels inside the canvas box. Mirrors the shader:
-// uv = (2*frag - res)/res.y, rd = uv.x*rt + uv.y*up + 1.9*fw.
+// World point -> CSS pixels inside the canvas box. Mirrors the shader exactly:
+// uv = (2*frag - res)/res.y and rd = uv.x*rt + uv.y*up + focal*fw, so a point at view
+// coords (x, y, z) lands at uv = focal*(x, y)/z. The focal widens for portrait aspects,
+// where the shader pulls the camera back but needs a wider lens to keep the shelf in.
+export function focalOf(aspect: number): number {
+  return aspect < 1.2 ? 1.15 : 1.9;
+}
+
 export function project(p: Vec3, cam: Camera, cssW: number, cssH: number): { x: number; y: number; z: number } {
   const v = sub(p, cam.ro);
   const z = dot(v, cam.fw);
   if (z <= 0.01) return { x: -1e4, y: -1e4, z };
-  const uvx = dot(v, cam.rt) / z;
-  const uvy = dot(v, cam.up) / z;
-  return { x: ((uvx * cssH + cssW) / 2), y: (cssH - uvy * cssH) / 2, z };
+  const focal = focalOf(cssW / cssH);
+  const uvx = (dot(v, cam.rt) * focal) / z;
+  const uvy = (dot(v, cam.up) * focal) / z;
+  return { x: (uvx * cssH + cssW) / 2, y: (cssH - uvy * cssH) / 2, z };
 }

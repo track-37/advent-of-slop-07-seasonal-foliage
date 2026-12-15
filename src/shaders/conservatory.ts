@@ -412,15 +412,19 @@ vec3 shade(vec3 p, vec3 rd, float mat, float t) {
 void main() {
   vec2 uv = (2.0 * gl_FragCoord.xy - u_resolution) / u_resolution.y;
 
-  // Camera: a visitor leaning over the bench, pulled back far enough for the whole shelf.
+  // Camera: a visitor leaning over the bench, pulled back far enough for the whole
+  // shelf; portrait aspects come closer with a wider lens and a lower aim so the
+  // pots stay readable in a tall frame. Mirrored in state.ts for the DOM overlay.
   float aspect = u_resolution.x / u_resolution.y;
-  float dist = clamp(5.9 / max(aspect, 0.001), 3.4, 10.0);
+  float portrait = step(aspect, 1.2);
+  float dist = clamp(mix(5.9, 4.9, portrait) / max(aspect, 0.001), 3.4, mix(10.0, 7.0, portrait));
   vec3 ro = vec3(0.0, 1.15 + (dist - 3.4) * 0.18, dist);
-  vec3 ta = vec3(0.0, 0.75, 0.0);
+  vec3 ta = vec3(0.0, mix(0.75, 0.55, portrait), 0.0);
   vec3 fw = normalize(ta - ro);
   vec3 rt = normalize(cross(fw, vec3(0.0, 1.0, 0.0)));
   vec3 up = cross(rt, fw);
-  vec3 rd = normalize(uv.x * rt + uv.y * up + 1.9 * fw);
+  float focal = mix(1.9, 1.15, portrait);
+  vec3 rd = normalize(uv.x * rt + uv.y * up + focal * fw);
 
   float t = 0.0;
   float mat = -1.0;

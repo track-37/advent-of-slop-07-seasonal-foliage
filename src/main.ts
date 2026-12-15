@@ -1,7 +1,7 @@
 // The page starts here: one WebGL2 canvas, one fullscreen triangle, one raymarch.
 import { FRAG, VERT } from './shaders/conservatory';
 import { initAudio, updateAudio } from './audio';
-import { displayPalette, growthOf, pots, potX, season } from './state';
+import { displayPalette, growthOf, pots, potPos, season } from './state';
 import { buildUI, tickUI } from './ui';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene');
@@ -43,7 +43,7 @@ const loc = {
   time: u('u_time'),
   season: u('u_season'),
   steps: u('u_steps'),
-  potX: u('u_potX'),
+  potPos: u('u_potPos'),
   kind: u('u_kind'),
   par: u('u_par'),
   par2: u('u_par2'),
@@ -56,7 +56,8 @@ const loc = {
 // 2 Menger sponge, 3 L-system tree, 4 fern. par.x is the shape slider, par2.x the growth.
 
 // Flat upload buffers, refilled each frame from `pots`.
-const fPotX = new Float32Array(potX);
+const fPotPos = new Float32Array(15);
+for (let i = 0; i < 5; i++) fPotPos.set(potPos[i]!, i * 3);
 const iKind = new Int32Array(5);
 const fPar = new Float32Array(20);
 const fPar2 = new Float32Array(20);
@@ -67,6 +68,7 @@ const fPalC = new Float32Array(15);
 const fillUploads = (): void => {
   for (let i = 0; i < 5; i++) {
     const pot = pots[i]!;
+    fPotPos.set(potPos[i]!, i * 3);
     iKind[i] = pot.kind;
     fPar.set(pot.par, i * 4);
     fPar2[i * 4] = growthOf(pot);
@@ -128,7 +130,7 @@ const frame = (now: number): void => {
     gl.uniform1f(loc.time, (now - start) / 1000);
     gl.uniform1f(loc.season, season.value);
     gl.uniform1i(loc.steps, quality.scale < 0.8 ? 70 : 110);
-    gl.uniform1fv(loc.potX, fPotX);
+    gl.uniform3fv(loc.potPos, fPotPos);
     gl.uniform1iv(loc.kind, iKind);
     gl.uniform4fv(loc.par, fPar);
     gl.uniform4fv(loc.par2, fPar2);
@@ -150,7 +152,7 @@ requestAnimationFrame(frame);
   gl,
   canvas,
   pots,
-  potX,
+  potPos,
   quality,
   setSeason(v: number): void {
     season.value = Math.min(1, Math.max(0, v));

@@ -2,7 +2,7 @@
 // the sliders under the selected pot, and the season dial. Everything is positioned
 // from the same camera maths the shader uses, so plates sit on pots at any size.
 
-import { camera, pots, potX, project, season, seasonName } from './state';
+import { camera, pots, potPos, project, season, seasonName } from './state';
 import { schemes, specimens } from './specimens';
 import { chime } from './audio';
 
@@ -196,7 +196,8 @@ const placeCard = (): void => {
   if (card === null || selected < 0 || window.matchMedia('(max-width: 700px)').matches) return;
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const at = project([potX[selected]!, 0.0, 0.0], camera(w / h), w, h);
+  const pos = potPos[selected]!;
+  const at = project([pos[0], pos[1] - 0.05, pos[2]], camera(w / h), w, h);
   const cw = card.offsetWidth;
   const ch = card.offsetHeight;
   const x = Math.min(Math.max(at.x - cw / 2, 10), w - cw - 10);
@@ -254,7 +255,8 @@ export function buildUI(canvas: HTMLCanvasElement): void {
     let best = -1;
     let bestD = Infinity;
     for (let i = 0; i < 5; i++) {
-      const at = project([potX[i]!, 0.72, 0], cam, rect.width, rect.height);
+      const pos = potPos[i]!;
+      const at = project([pos[0], pos[1] + 0.42, pos[2]], cam, rect.width, rect.height);
       const d = Math.hypot(at.x - x, at.y - y);
       if (d < bestD) {
         bestD = d;
@@ -278,7 +280,10 @@ export function tickUI(): void {
   const cam = camera(w / h);
   const narrow = w < 700;
   for (let i = 0; i < 5; i++) {
-    const at = project([potX[i]!, 0.06, 0.95], cam, w, h);
+    const pos = potPos[i]!;
+    // Plates sit on the surface in front of each pot: shelf lip for the back row,
+    // table lip for the front row.
+    const at = project([pos[0], pos[1] + 0.015, pos[2] + (i < 3 ? 0.44 : 0.5)], cam, w, h);
     const b = plates[i];
     if (b !== undefined) {
       b.style.left = `${at.x}px`;

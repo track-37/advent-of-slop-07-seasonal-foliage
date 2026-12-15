@@ -23,7 +23,15 @@ export const pots: Pot[] = [
   { kind: 4, par: [1.15, 0, 0, 0], growth: 1.0, scheme: 0, palA: [0.12, 0.28, 0.16], palB: [0.3, 0.6, 0.3], palC: [0.65, 0.9, 0.5] },
 ];
 
-export const potX = [-2.1, -1.05, 0.0, 1.05, 2.1];
+// One entry per pot, matched to the shader's u_potPos: three on the shelf behind,
+// two on the table in front. [x, surface height, z].
+export const potPos: Vec3[] = [
+  [-1.15, 1.25, -1.15],
+  [0, 1.25, -1.15],
+  [1.15, 1.25, -1.15],
+  [-0.75, 0.78, 0.55],
+  [0.75, 0.78, 0.55],
+];
 
 export const season = { value: 0.35 };
 
@@ -98,9 +106,9 @@ export type Camera = { ro: Vec3; ta: Vec3; fw: Vec3; rt: Vec3; up: Vec3 };
 // wide subject in a tall frame, and the old pull-back made the pots postage stamps.
 export function camera(aspect: number): Camera {
   const portrait = aspect < 1.2;
-  const dist = Math.min(portrait ? 7.0 : 10.0, Math.max(3.4, (portrait ? 4.9 : 5.9) / Math.max(aspect, 0.001)));
-  const ro: Vec3 = [0, 1.15 + (dist - 3.4) * 0.18, dist];
-  const ta: Vec3 = [0, portrait ? 0.55 : 0.75, 0];
+  const dist = Math.min(portrait ? 9.0 : 6.8, Math.max(3.4, (portrait ? 4.6 : 6.8) / Math.max(aspect, 0.001)));
+  const ro: Vec3 = [0, 2.05 + (dist - 3.4) * 0.12, dist];
+  const ta: Vec3 = [0, 1.05, -0.1];
   const fw = norm(sub(ta, ro));
   const rt = norm(cross(fw, [0, 1, 0]));
   const up = cross(rt, fw);
@@ -124,7 +132,7 @@ const norm = (a: Vec3): Vec3 => {
 // coords (x, y, z) lands at uv = focal*(x, y)/z. The focal widens for portrait aspects,
 // where the shader pulls the camera back but needs a wider lens to keep the shelf in.
 export function focalOf(aspect: number): number {
-  return aspect < 1.2 ? 1.15 : 1.9;
+  return aspect < 1.2 ? 1.3 : 1.9;
 }
 
 export function project(p: Vec3, cam: Camera, cssW: number, cssH: number): { x: number; y: number; z: number } {

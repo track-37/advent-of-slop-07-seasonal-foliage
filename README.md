@@ -1,8 +1,11 @@
 # Seasonal Foliage — a fractal conservatory
 
 Day 7 of [Advent of AI Slop](https://advent-of-slop.quesma.com): *"Make a zenlike
-simulation of lifeforms growing."* The answer here is a lab bench with five stainless-steel
-pots, each holding a living mathematical specimen, raymarched in one fragment shader.
+simulation of lifeforms growing."* The answer here is a lab with five burnished
+stainless-steel pots — three on a raised wooden shelf, two staggered on a wooden
+table — each holding a living mathematical specimen, all raymarched in one
+fragment shader with a metalness-roughness BRDF lit by a procedural studio
+environment.
 
 - **Mandelbulb** — `z → z⁸ + c` in triplex coordinates; the power is a slider.
 - **Julia bulb** — `z → z⁸ + c` over triples with c held constant: a 3D slice of the
@@ -39,6 +42,15 @@ An adaptive quality tier drops resolution and the march budget when frames run l
 - Raymarching performance playbook (bounding spheres, reduced-resolution layers, step caps):
   https://www.quaternionstudios.com/blog/raymarching-signed-distance-fields-on-the-web and
   https://synapticspiral.nz/3d-fractal-techniques.html
+- Look-dev (round 5), the PBR recipe the shader now follows: metalness-roughness with
+  environment reflections standing in for IBL —
+  https://discoverthreejs.com/book/first-steps/physically-based-rendering/,
+  https://greenlogicstudio.com/core-technologies/three-js/pbr-metalness-roughness-pmrem-environment-maps,
+  https://slicker.me/three_js/lighting_pbr.htm;
+  procedural wood as a log model (rings around a drifting pith, earlywood/latewood,
+  fibre sheen): https://shader.gallery/woodgrain/ and the procedural-wood BSDF paper
+  https://ar5iv.labs.arxiv.org/html/1511.04224v2; anisotropic (Ward) sheen for brushed
+  metal: https://shader.gallery/damascus/ and https://www.shader-learn.com/examples/brushed-metal
 - Kaleidoscopic IFS discussion (probed and rejected here: its attractor collapses to a line
   under the parameterisation we tried — see the README history of round 1):
   http://www.fractalforums.com/ifs-iterated-function-systems/kaleidoscopic-%28escape-time-ifs%29/

@@ -59,8 +59,8 @@ An adaptive quality tier drops resolution and the march budget when frames run l
 ## How it was made
 
 - Model: Qwen 4 (strata) via the OpenCode agent, session `ses_d852c5db6ffe1GOd1ucEQnn3X9`.
-- Tokens at ship time: 91,095 in / 84,591 out / 112,346 reasoning / 46,758,572 cache-read
-  (queried from the session database; the final push adds a little more).
+- Tokens at ship time: 320,260 in / 159,769 out / 205,825 reasoning / 207,636,563
+  cache-read (queried from the session database; the final push adds a little more).
 - Built round by round: raymarch core → five-specimen shelf → nameplates and cards →
   season morphing and audio → mobile, quality tiers, look-dev (crisp air, burnished
   steel, two-row shelf) → orbit/zoom camera.

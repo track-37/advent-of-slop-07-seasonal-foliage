@@ -147,7 +147,7 @@ const openCard = (i: number): void => {
     slider(spec.shapeLabel, spec.shapeMin, spec.shapeMax, spec.shapeStep, pot.par[0], (v) => {
       pot.par[0] = v;
     }),
-    slider('Growth', 0, 1.2, 0.01, pot.growth, (v) => {
+    slider('Growth', 0, i >= 3 ? 2.4 : 1.2, 0.01, pot.growth, (v) => {
       pot.growth = v;
     }),
   );

@@ -1,5 +1,5 @@
 // The page starts here: one WebGL2 canvas, one fullscreen triangle, one raymarch.
-import { FRAG, VERT } from './shaders/conservatory';
+import { FRAG, FXAA_FRAG, VERT } from './shaders/conservatory';
 import { initAudio, updateAudio } from './audio';
 import { camera, displayPalette, growthOf, pots, potPos, season, view } from './state';
 import { buildUI, tickUI } from './ui';
@@ -54,6 +54,37 @@ const loc = {
   fw: u('u_fw'),
 };
 
+// FXAA post-pass: the raymarch renders into an offscreen target, then one
+// fullscreen pass blurs the silhouette jaggies (which MSAA cannot see, since a
+// fullscreen triangle has no geometry edges) into the default framebuffer.
+const fxProg = gl.createProgram();
+if (fxProg === null) throw new Error('createProgram failed');
+gl.attachShader(fxProg, compile(gl.VERTEX_SHADER, VERT));
+gl.attachShader(fxProg, compile(gl.FRAGMENT_SHADER, FXAA_FRAG));
+gl.linkProgram(fxProg);
+if (gl.getProgramParameter(fxProg, gl.LINK_STATUS) !== true) {
+  throw new Error(`Program link error: ${gl.getProgramInfoLog(fxProg) ?? 'unknown'}`);
+}
+const fxTexLoc = gl.getUniformLocation(fxProg, 'u_tex');
+const fxResLoc = gl.getUniformLocation(fxProg, 'u_res');
+
+const fbo = gl.createFramebuffer();
+let fboTex: WebGLTexture | null = null;
+const makeTarget = (): void => {
+  if (fboTex !== null) gl.deleteTexture(fboTex);
+  fboTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, fboTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, canvas.width, canvas.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fboTex, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+};
+
 // One entry per pot, left to right on the bench. kind: 0 Mandelbulb, 1 Mandelbox,
 // 2 Menger sponge, 3 L-system tree, 4 fern. par.x is the shape slider, par2.x the growth.
 
@@ -94,6 +125,7 @@ const resize = (): void => {
     canvas.width = w;
     canvas.height = h;
     gl.viewport(0, 0, w, h);
+    makeTarget();
   }
 };
 new ResizeObserver(resize).observe(canvas);
@@ -128,6 +160,9 @@ const frame = (now: number): void => {
     }
     resize();
     fillUploads();
+    gl.useProgram(prog);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.viewport(0, 0, canvas.width, canvas.height);
     gl.uniform2f(loc.resolution, canvas.width, canvas.height);
     gl.uniform1f(loc.time, (now - start) / 1000);
     gl.uniform1f(loc.season, season.value);
@@ -145,6 +180,17 @@ const frame = (now: number): void => {
     gl.uniform3f(loc.ro!, cam.ro[0], cam.ro[1], cam.ro[2]);
     gl.uniform3f(loc.fw!, cam.fw[0], cam.fw[1], cam.fw[2]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // FXAA blit: raymarched silhouettes have no geometry edges for MSAA, so the
+    // jaggies are smoothed in colour space here, one fullscreen pass.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.useProgram(fxProg);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, fboTex);
+    gl.uniform1i(fxTexLoc, 0);
+    gl.uniform2f(fxResLoc, canvas.width, canvas.height);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindTexture(gl.TEXTURE_2D, null);
     tickUI();
     updateAudio();
   } catch (err) {

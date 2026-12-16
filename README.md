@@ -63,5 +63,6 @@ An adaptive quality tier drops resolution and the march budget when frames run l
   cache-read (queried from the session database; the final push adds a little more).
 - Built round by round: raymarch core → five-specimen shelf → nameplates and cards →
   season morphing and audio → mobile, quality tiers, look-dev (crisp air, burnished
-  steel, two-row shelf) → orbit/zoom camera.
+  steel, two-row shelf) → orbit/zoom camera → rim-seated Menger, FXAA post-pass,
+  doubled plant growth defaults.
 - Commands: `pnpm install`, `pnpm dev`, `pnpm build` (typecheck + bundle to `dist/`).

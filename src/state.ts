@@ -19,8 +19,8 @@ export const pots: Pot[] = [
   { kind: 0, par: [8.0, 0, 0, 0], growth: 1.0, scheme: 0, palA: [0.1, 0.26, 0.14], palB: [0.32, 0.58, 0.26], palC: [0.72, 0.88, 0.42] },
   { kind: 1, par: [1.5, 0, 0, 0], growth: 1.0, scheme: 0, palA: [0.16, 0.22, 0.3], palB: [0.42, 0.55, 0.68], palC: [0.8, 0.9, 0.95] },
   { kind: 2, par: [0.5, 0, 0, 0], growth: 1.0, scheme: 0, palA: [0.3, 0.26, 0.22], palB: [0.62, 0.56, 0.48], palC: [0.9, 0.85, 0.75] },
-  { kind: 3, par: [0.62, 0, 0, 0], growth: 1.0, scheme: 0, palA: [0.2, 0.16, 0.1], palB: [0.34, 0.52, 0.22], palC: [0.75, 0.9, 0.45] },
-  { kind: 4, par: [1.15, 0, 0, 0], growth: 1.0, scheme: 0, palA: [0.12, 0.28, 0.16], palB: [0.3, 0.6, 0.3], palC: [0.65, 0.9, 0.5] },
+  { kind: 3, par: [0.62, 0, 0, 0], growth: 2.0, scheme: 0, palA: [0.2, 0.16, 0.1], palB: [0.34, 0.52, 0.22], palC: [0.75, 0.9, 0.45] },
+  { kind: 4, par: [1.15, 0, 0, 0], growth: 2.0, scheme: 0, palA: [0.12, 0.28, 0.16], palB: [0.3, 0.6, 0.3], palC: [0.65, 0.9, 0.5] },
 ];
 
 // One entry per pot, matched to the shader's u_potPos: three on the shelf behind,

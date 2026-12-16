@@ -27,6 +27,48 @@ void main() {
 }
 `;
 
+// FXAA over the raymarched frame: sphere-traced silhouettes have no geometry edges
+// for MSAA to resolve, so the jaggies live in the colour buffer and get blurred here.
+// Classic compact preset: bail on flat areas, else blur along the edge direction.
+export const FXAA_FRAG = `#version 300 es
+precision highp float;
+uniform sampler2D u_tex;
+uniform vec2 u_res;
+out vec4 outColor;
+
+float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / u_res;
+  vec2 px = 1.0 / u_res;
+  vec3 rgbM = texture(u_tex, uv).rgb;
+  float lM = luma(rgbM);
+  float lNW = luma(texture(u_tex, uv + px * vec2(-1.0, -1.0)).rgb);
+  float lNE = luma(texture(u_tex, uv + px * vec2(1.0, -1.0)).rgb);
+  float lSW = luma(texture(u_tex, uv + px * vec2(-1.0, 1.0)).rgb);
+  float lSE = luma(texture(u_tex, uv + px * vec2(1.0, 1.0)).rgb);
+  float rangeMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+  float rangeMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
+  float range = rangeMax - rangeMin;
+  if (range < max(0.0312, rangeMax * 0.125)) {
+    outColor = vec4(rgbM, 1.0);
+    return;
+  }
+  vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), ((lSW + lSE) - (lNW + lNE)));
+  float dirReduce = max((lNW + lNE + lSW + lSE) * 0.0625, 0.0078125);
+  float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
+  dir = min(vec2(4.0), max(vec2(-4.0), dir * rcpDirMin)) * px;
+  vec3 rgbA = 0.5 * (
+    texture(u_tex, uv + dir * (1.0 / 3.0 - 0.5)).rgb +
+    texture(u_tex, uv + dir * (2.0 / 3.0 - 0.5)).rgb);
+  vec3 rgbB = rgbA * 0.5 + 0.25 * (
+    texture(u_tex, uv + dir * -0.5).rgb +
+    texture(u_tex, uv + dir * 0.5).rgb);
+  float lumaB = luma(rgbB);
+  outColor = vec4((lumaB < rangeMin || lumaB > rangeMax) ? rgbA : rgbB, 1.0);
+}
+`;
+
 export const FRAG = `#version 300 es
 precision highp float;
 
@@ -309,8 +351,11 @@ vec2 map(vec3 p) {
     // Plant: the DE usually only runs inside a bounding sphere. DE-type specimens are
     // centred on their base, so they sit half-sunk in the pot; plants root at the soil.
     int k = u_kind[i];
-    float g = clamp(u_par2[i].x, 0.0, 1.2);
-    float baseY = POT_H - (k < 3 ? 0.02 : 0.06);
+    float g = clamp(u_par2[i].x, 0.0, k < 3 ? 1.2 : 2.4);
+    // The Menger cube is centred on its origin and flat-bottomed: seat it ON the rim
+    // (baseY = POT_H, cube lifted by sz below) or its lower half embeds in the tapering
+    // pot wall. The blobs and plants keep their half-sunk / rooted seats.
+    float baseY = k == 2 ? POT_H : POT_H - (k < 3 ? 0.02 : 0.06);
     vec3 bc = u_potPos[i] + vec3(0.0, POT_H + 0.34, 0.0);
     float bound = length(p - bc) - 0.62;
     if (bound < 0.35) {
@@ -327,6 +372,7 @@ vec2 map(vec3 p) {
         df = mapMBJ(lp / sz, c, 8.0) * sz;
       } else if (k == 2) {
         sz = PLANT_S * 0.62 * (0.5 + 0.5 * g);
+        lp.y -= sz; // cube bottom on the rim plane, footprint inside the mouth
         df = mapMEN(lp / sz, u_par[i].x) * sz;
       } else if (k == 3) {
         sz = PLANT_S;

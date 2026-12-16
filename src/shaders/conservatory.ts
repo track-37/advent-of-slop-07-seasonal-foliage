@@ -35,6 +35,8 @@ uniform float u_time;
 uniform float u_season;      // 0..1, scrubbed by hand: bud -> leaf-out -> full -> senescence -> dormant
 uniform int u_steps;         // march budget; the quality tier drops it when frames run long
 uniform vec3 u_potPos[5];    // bench position of each pot: x, surface height, z
+uniform vec3 u_ro;           // camera position, from the orbit view (state.ts)
+uniform vec3 u_fw;           // camera forward, same source
 uniform int u_kind[5];       // specimen family per pot
 uniform vec4 u_par[5];       // x: shape parameter
 uniform vec4 u_par2[5];      // x: growth 0..1.2
@@ -61,7 +63,7 @@ const float PLANT_S = 0.40;   // world units per local unit
 // Table (front row) and shelf (back row): wood, real sizes.
 const vec3 TABLE_C = vec3(0.0, 0.75, 0.55);
 const vec3 TABLE_H = vec3(1.35, 0.035, 0.55);
-const vec3 SHELF_C = vec3(0.0, 1.22, -1.15);
+const vec3 SHELF_C = vec3(0.0, 1.53, -1.15);
 const vec3 SHELF_H = vec3(1.75, 0.03, 0.42);
 
 mat2 rot(float a) {
@@ -284,8 +286,8 @@ vec2 map(vec3 p) {
   // Shelf: slab on two side panels.
   dWood = min(dWood, sdBox3(p - SHELF_C, SHELF_H));
   for (int sx = -1; sx <= 1; sx += 2) {
-    vec3 c = vec3(1.72 * float(sx), 0.625, SHELF_C.z);
-    dWood = min(dWood, sdBox3(p - c, vec3(0.035, 0.625, 0.40)));
+    vec3 c = vec3(1.72 * float(sx), 0.78, SHELF_C.z);
+    dWood = min(dWood, sdBox3(p - c, vec3(0.035, 0.78, 0.40)));
   }
   if (dWood < res.x) res = vec2(dWood, 4.0);
 
@@ -563,13 +565,12 @@ vec3 shade(vec3 p, vec3 rd, float mat, float t) {
 void main() {
   vec2 uv = (2.0 * gl_FragCoord.xy - u_resolution) / u_resolution.y;
 
-  // Camera and lens: mirrored in state.ts so the DOM overlay can place nameplates.
+  // Camera: the orbit view, uploaded from state.ts so the DOM overlay and the
+  // raymarcher agree; portrait aspects get a wider lens and a pull-back.
   float aspect = u_resolution.x / u_resolution.y;
   float portrait = step(aspect, 1.2);
-  float dist = clamp(mix(6.8, 4.6, portrait) / max(aspect, 0.001), 3.4, mix(6.8, 9.0, portrait));
-  vec3 ro = vec3(0.0, 2.05 + (dist - 3.4) * 0.12, dist);
-  vec3 ta = vec3(0.0, 1.05, -0.1);
-  vec3 fw = normalize(ta - ro);
+  vec3 ro = u_ro;
+  vec3 fw = normalize(u_fw);
   vec3 rt = normalize(cross(fw, vec3(0.0, 1.0, 0.0)));
   vec3 up = cross(rt, fw);
   float focal = mix(1.9, 1.3, portrait);

@@ -20,8 +20,9 @@ Brass nameplates sit on the bench in front of each pot; clicking one (or the pot
 specimen card with the algorithm as math, who found it and when, a link to its Wikipedia
 article, and the pot's own sliders: shape parameter, growth, and a colour scheme. The dial
 at the bottom scrubs the season by hand — bud, leaf-out, full, senescence, dormant — and
-every plant's growth, leaf colour and the room's pad follow it. Nothing scores, nothing
-fails; it is a terrarium you can turn the year on.
+every plant's growth, leaf colour and the room's pad follow it. Drag the bench to orbit
+the camera, scroll or pinch to zoom, double-click to come home; nothing scores, nothing
+fails — it is a terrarium you can turn the year on and walk around.
 
 Everything runs in the browser from a single WebGL2 canvas and one fullscreen triangle:
 the bench, pots, soil and plants are signed distance fields, sphere-traced with
@@ -61,5 +62,6 @@ An adaptive quality tier drops resolution and the march budget when frames run l
 - Tokens at ship time: 91,095 in / 84,591 out / 112,346 reasoning / 46,758,572 cache-read
   (queried from the session database; the final push adds a little more).
 - Built round by round: raymarch core → five-specimen shelf → nameplates and cards →
-  season morphing and audio → mobile, quality tiers, this README.
+  season morphing and audio → mobile, quality tiers, look-dev (crisp air, burnished
+  steel, two-row shelf) → orbit/zoom camera.
 - Commands: `pnpm install`, `pnpm dev`, `pnpm build` (typecheck + bundle to `dist/`).

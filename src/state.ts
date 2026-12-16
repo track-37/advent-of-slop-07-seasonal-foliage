@@ -26,9 +26,9 @@ export const pots: Pot[] = [
 // One entry per pot, matched to the shader's u_potPos: three on the shelf behind,
 // two on the table in front. [x, surface height, z].
 export const potPos: Vec3[] = [
-  [-1.15, 1.25, -1.15],
-  [0, 1.25, -1.15],
-  [1.15, 1.25, -1.15],
+  [-1.15, 1.56, -1.15],
+  [0, 1.56, -1.15],
+  [1.15, 1.56, -1.15],
   [-0.75, 0.78, 0.55],
   [0.75, 0.78, 0.55],
 ];
@@ -102,13 +102,26 @@ export function displayPalette(pot: Pot): { a: Vec3; b: Vec3; c: Vec3 } {
 
 export type Camera = { ro: Vec3; ta: Vec3; fw: Vec3; rt: Vec3; up: Vec3 };
 
-// Portrait aspects get a closer camera, a wider lens and a lower aim: the shelf is a
-// wide subject in a tall frame, and the old pull-back made the pots postage stamps.
+// The orbit view: yaw/pitch around the shelf's aim point, zoom on the distance.
+// Drag rotates, wheel or pinch zooms; the shader receives ro/fw as uniforms so the
+// DOM overlay and the raymarcher always agree on where the camera is. Portrait
+// aspects get a closer camera and a wider lens: the shelf is a wide subject in a
+// tall frame, and a big pull-back makes the pots postage stamps.
+export const view = { yaw: 0, pitch: 0, zoom: 1 };
+
 export function camera(aspect: number): Camera {
   const portrait = aspect < 1.2;
-  const dist = Math.min(portrait ? 9.0 : 6.8, Math.max(3.4, (portrait ? 4.6 : 6.8) / Math.max(aspect, 0.001)));
-  const ro: Vec3 = [0, 2.05 + (dist - 3.4) * 0.12, dist];
-  const ta: Vec3 = [0, 1.05, -0.1];
+  const dist0 = Math.min(portrait ? 9.0 : 6.8, Math.max(3.4, (portrait ? 4.6 : 6.8) / Math.max(aspect, 0.001)));
+  const dist = dist0 / view.zoom;
+  const ta: Vec3 = [0, 1.15, -0.1];
+  const hy = 1.0 + (dist - 3.4) * 0.12;
+  const len = Math.hypot(hy, dist);
+  const pitch0 = Math.asin(hy / len);
+  const pitch = Math.min(1.1, Math.max(0.02, pitch0 + view.pitch));
+  const az = view.yaw;
+  const cp = Math.cos(pitch);
+  const sp = Math.sin(pitch);
+  const ro: Vec3 = [ta[0] + len * Math.sin(az) * cp, ta[1] + len * sp, ta[2] + len * Math.cos(az) * cp];
   const fw = norm(sub(ta, ro));
   const rt = norm(cross(fw, [0, 1, 0]));
   const up = cross(rt, fw);

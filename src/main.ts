@@ -1,7 +1,7 @@
 // The page starts here: one WebGL2 canvas, one fullscreen triangle, one raymarch.
 import { FRAG, VERT } from './shaders/conservatory';
 import { initAudio, updateAudio } from './audio';
-import { displayPalette, growthOf, pots, potPos, season } from './state';
+import { camera, displayPalette, growthOf, pots, potPos, season, view } from './state';
 import { buildUI, tickUI } from './ui';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene');
@@ -50,6 +50,8 @@ const loc = {
   palA: u('u_palA'),
   palB: u('u_palB'),
   palC: u('u_palC'),
+  ro: u('u_ro'),
+  fw: u('u_fw'),
 };
 
 // One entry per pot, left to right on the bench. kind: 0 Mandelbulb, 1 Mandelbox,
@@ -137,6 +139,11 @@ const frame = (now: number): void => {
     gl.uniform3fv(loc.palA, fPalA);
     gl.uniform3fv(loc.palB, fPalB);
     gl.uniform3fv(loc.palC, fPalC);
+    // The orbit camera, computed from the canvas box so the DOM overlay and the
+    // raymarcher always agree on ro/fw.
+    const cam = camera(canvas.clientWidth / Math.max(1, canvas.clientHeight));
+    gl.uniform3f(loc.ro!, cam.ro[0], cam.ro[1], cam.ro[2]);
+    gl.uniform3f(loc.fw!, cam.fw[0], cam.fw[1], cam.fw[2]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     tickUI();
     updateAudio();
@@ -154,6 +161,7 @@ requestAnimationFrame(frame);
   pots,
   potPos,
   quality,
+  view,
   setSeason(v: number): void {
     season.value = Math.min(1, Math.max(0, v));
   },

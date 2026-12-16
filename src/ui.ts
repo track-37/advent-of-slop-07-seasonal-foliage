@@ -2,7 +2,7 @@
 // the sliders under the selected pot, and the season dial. Everything is positioned
 // from the same camera maths the shader uses, so plates sit on pots at any size.
 
-import { camera, pots, potPos, project, season, seasonName } from './state';
+import { camera, pots, potPos, project, season, seasonName, view } from './state';
 import { schemes, specimens } from './specimens';
 import { chime } from './audio';
 
@@ -246,11 +246,24 @@ export function buildUI(canvas: HTMLCanvasElement): void {
   bar.append(name, dial);
   ui.append(bar);
 
-  // Tap the bench itself to pick the nearest pot; tap empty space to let go.
-  canvas.addEventListener('pointerdown', (ev) => {
+  // Canvas gestures: drag orbits the bench, wheel or pinch zooms, double-click
+  // resets, and a tap that never became a drag still picks the nearest pot.
+  const pointers = new Map<number, { x: number; y: number }>();
+  let dragDist = 0;
+  let lastX = 0;
+  let lastY = 0;
+  let pinchDist = 0;
+
+  const clampView = (): void => {
+    view.yaw = Math.min(1.25, Math.max(-1.25, view.yaw));
+    view.pitch = Math.min(0.6, Math.max(-0.45, view.pitch));
+    view.zoom = Math.min(2.4, Math.max(0.55, view.zoom));
+  };
+
+  const pickPot = (clientX: number, clientY: number): void => {
     const rect = canvas.getBoundingClientRect();
-    const x = ev.clientX - rect.left;
-    const y = ev.clientY - rect.top;
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
     const cam = camera(rect.width / rect.height);
     let best = -1;
     let bestD = Infinity;
@@ -265,6 +278,80 @@ export function buildUI(canvas: HTMLCanvasElement): void {
     }
     const threshold = Math.max(70, rect.height * 0.14);
     select(bestD < threshold ? best : -1);
+  };
+
+  canvas.addEventListener('pointerdown', (ev) => {
+    try {
+      canvas.setPointerCapture(ev.pointerId);
+    } catch {
+      // Inactive pointers throw; the gesture just stays on the canvas.
+    }
+    pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (pointers.size === 1) {
+      dragDist = 0;
+      lastX = ev.clientX;
+      lastY = ev.clientY;
+    } else if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      pinchDist = a !== undefined && b !== undefined ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+    }
+  });
+
+  canvas.addEventListener('pointermove', (ev) => {
+    const p = pointers.get(ev.pointerId);
+    if (p === undefined) return;
+    p.x = ev.clientX;
+    p.y = ev.clientY;
+    if (pointers.size === 1) {
+      const dx = ev.clientX - lastX;
+      const dy = ev.clientY - lastY;
+      lastX = ev.clientX;
+      lastY = ev.clientY;
+      dragDist += Math.hypot(dx, dy);
+      if (dragDist > 6) {
+        // The scene follows the finger: drag right pulls the front face right.
+        view.yaw -= dx * 0.005;
+        view.pitch += dy * 0.005;
+        clampView();
+      }
+    } else if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      if (a !== undefined && b !== undefined) {
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinchDist > 0 && d > 0) {
+          view.zoom *= d / pinchDist;
+          clampView();
+        }
+        pinchDist = d;
+      }
+      dragDist = 99; // a pinch is never a tap
+    }
+  });
+
+  const endPointer = (ev: PointerEvent): void => {
+    if (!pointers.delete(ev.pointerId)) return;
+    if (pointers.size === 0) {
+      if (dragDist <= 6 && ev.type === 'pointerup') pickPot(ev.clientX, ev.clientY);
+      pinchDist = 0;
+    }
+  };
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+
+  canvas.addEventListener(
+    'wheel',
+    (ev) => {
+      ev.preventDefault();
+      view.zoom *= Math.exp(-ev.deltaY * 0.001);
+      clampView();
+    },
+    { passive: false },
+  );
+
+  canvas.addEventListener('dblclick', () => {
+    view.yaw = 0;
+    view.pitch = 0;
+    view.zoom = 1;
   });
 
   document.addEventListener('keydown', (ev) => {
